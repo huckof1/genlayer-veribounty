@@ -40,6 +40,14 @@ genlayer-veribounty/
 
 ---
 
+## Live Deployment (GenLayer Studio v0.123.7 / `py-genlayer v0.4.0`)
+
+- **Contract Address:** `0x7E411701B9D4a22F900dc2FBb85B4Ae47e1f4006`
+- **Studio Explorer:** https://explorer-studio.genlayer.com/address/0x7E411701B9D4a22F900dc2FBb85B4Ae47e1f4006
+- **Deploy Transaction (`ACCEPTED`, Full Consensus):** `0x7aa739f455ea07da2dc1ebdbca4a21e71bd590f1efc9ccfb4a624fd20e5fd1b9`
+
+---
+
 ## Quick Deploy in GenLayer Studio (2 Minutes)
 
 1. Open [GenLayer Studio](https://studio.genlayer.com/).
