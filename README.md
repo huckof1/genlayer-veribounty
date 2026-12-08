@@ -10,7 +10,7 @@ Instead of relying on centralized human committees or brittle deterministic scri
 
 Traditional EVM smart contracts cannot open a GitHub URL, read a README or pull request, and judge whether qualitative criteria were satisfied. VeriBounty demonstrates GenLayer's unique capabilities:
 
-1. **Live Web Evidence Retrieval (`gl.nondet.web.get`)** — Validators fetch the builder's submitted URL directly inside the non-deterministic block with host-domain validation and safe context capping (`10,000` chars).
+1. **Live Web Evidence Retrieval (`gl.nondet.web.render(..., mode="text")`)** — Validators fetch and extract clean text from the builder's submitted URL directly inside the non-deterministic block with host-domain validation and safe context capping (`10,000` chars).
 2. **Two-Stage Equivalence Principle Pattern**:
    - **Stage 1 (`gl.eq_principle.strict_eq`)** — Enforces exact multi-validator agreement on the binding outcome:
      - `verdict`: `"APPROVED"` | `"REJECTED"` | `"NEEDS_MORE_EVIDENCE"`

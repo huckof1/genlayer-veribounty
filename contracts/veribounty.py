@@ -1,11 +1,13 @@
-# { "Depends": "py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6" }
+# v0.4.0
+# { "Depends": "py-genlayer:kzybg95x1gn21dw72m7hyg0maaap04n4nx55j9yt6fkdqxtz6bz0" }
 
-from genlayer import *
+import genlayer as gl
+from genlayer.types import *
 import json
 import typing
 
 
-class VeriBounty(gl.Contract):
+class VeriBounty(gl.contract.Contract):
     """
     VeriBounty — Decentralized AI-Adjudicated Bounty & Milestone Judge on GenLayer.
 
@@ -13,18 +15,18 @@ class VeriBounty(gl.Contract):
     1. A sponsor creates a bounty with a written specification, explicit evaluation rubric,
        an allowed evidence domain (e.g. "github.com"), and reward reputation points.
     2. A builder submits a public evidence URL (GitHub PR, repo, commit, or live page).
-    3. Validator nodes fetch the live web evidence via `gl.nondet.web.get`, evaluate every
-       rubric criterion with `gl.nondet.exec_prompt`, and reach deterministic consensus via
-       `gl.eq_principle.strict_eq` on the structured verdict:
+    3. Validator nodes fetch the live web evidence via `gl.nondet.web.render(..., mode="text")`,
+       evaluate every rubric criterion with `gl.nondet.exec_prompt`, and reach deterministic
+       consensus via `gl.eq_principle.strict_eq` on the structured verdict:
          - APPROVED            -> builder earns on-chain reputation & completed count
          - REJECTED            -> builder may file one appeal with updated evidence
          - NEEDS_MORE_EVIDENCE -> safe fallback when URL is unreachable or incomplete
     4. A concise human-readable jury rationale is attached via `prompt_non_comparative`.
     """
 
-    bounties: TreeMap[str, str]
-    reputation: TreeMap[Address, u256]
-    completed_counts: TreeMap[Address, u256]
+    bounties: gl.storage.TreeMap[str, str]
+    reputation: gl.storage.TreeMap[Address, u256]
+    completed_counts: gl.storage.TreeMap[Address, u256]
     next_bounty_id: u256
     total_approved: u256
     total_rejected: u256
@@ -36,7 +38,7 @@ class VeriBounty(gl.Contract):
 
     def _load_bounty(self, bounty_id: str) -> dict[str, typing.Any]:
         if bounty_id not in self.bounties:
-            raise ValueError(f"Bounty #{bounty_id} does not exist")
+            raise gl.vm.UserError(f"Bounty #{bounty_id} does not exist")
         return json.loads(self.bounties[bounty_id])
 
     def _save_bounty(self, bounty_id: str, data: dict[str, typing.Any]) -> None:
@@ -45,13 +47,13 @@ class VeriBounty(gl.Contract):
     def _validate_url_domain(self, url: str, allowed_domain: str) -> None:
         clean_url = url.strip()
         if not (clean_url.startswith("https://") or clean_url.startswith("http://")):
-            raise ValueError("Submission URL must start with https:// or http://")
+            raise gl.vm.UserError("Submission URL must start with https:// or http://")
         domain = allowed_domain.strip().lower()
         if domain:
             without_scheme = clean_url.split("://", 1)[1].lower()
             host = without_scheme.split("/", 1)[0].split(":", 1)[0]
             if host != domain and not host.endswith("." + domain):
-                raise ValueError(
+                raise gl.vm.UserError(
                     f"Submission URL host '{host}' does not match required domain '{domain}'"
                 )
 
@@ -65,8 +67,7 @@ class VeriBounty(gl.Contract):
     ) -> dict[str, typing.Any]:
         def evaluate_strict() -> str:
             try:
-                response = gl.nondet.web.get(submission_url)
-                raw_text = response.body.decode("utf-8", errors="ignore").strip()
+                raw_text = gl.nondet.web.render(submission_url, mode="text").strip()
             except Exception:
                 return json.dumps(
                     {
@@ -192,9 +193,9 @@ Respond ONLY with valid raw JSON (no markdown fences, no commentary):
         clean_spec = specification.strip()
         clean_rubric = rubric.strip()
         if not clean_title or not clean_spec or not clean_rubric:
-            raise ValueError("Title, specification, and rubric are required")
+            raise gl.vm.UserError("Title, specification, and rubric are required")
         if reward_points < 10 or reward_points > 10000:
-            raise ValueError("reward_points must be between 10 and 10000")
+            raise gl.vm.UserError("reward_points must be between 10 and 10000")
 
         bounty_id = str(int(self.next_bounty_id))
         self.next_bounty_id = u256(int(self.next_bounty_id) + 1)
@@ -228,7 +229,7 @@ Respond ONLY with valid raw JSON (no markdown fences, no commentary):
     ) -> dict[str, typing.Any]:
         bounty = self._load_bounty(bounty_id)
         if bounty["status"] not in ("OPEN", "NEEDS_MORE_EVIDENCE"):
-            raise ValueError(
+            raise gl.vm.UserError(
                 f"Bounty #{bounty_id} cannot be submitted in status '{bounty['status']}'"
             )
 
@@ -276,12 +277,12 @@ Respond ONLY with valid raw JSON (no markdown fences, no commentary):
     ) -> dict[str, typing.Any]:
         bounty = self._load_bounty(bounty_id)
         if bounty["status"] != "REJECTED":
-            raise ValueError("Only REJECTED bounties can be appealed")
+            raise gl.vm.UserError("Only REJECTED bounties can be appealed")
         if bounty["appealed"]:
-            raise ValueError("Appeal has already been used for this bounty")
+            raise gl.vm.UserError("Appeal has already been used for this bounty")
         sender = gl.message.sender_address
         if bounty["builder"] != sender.as_hex:
-            raise ValueError("Only the original submitting builder can file an appeal")
+            raise gl.vm.UserError("Only the original submitting builder can file an appeal")
 
         self._validate_url_domain(updated_url, bounty["allowed_domain"])
 
@@ -319,9 +320,9 @@ Respond ONLY with valid raw JSON (no markdown fences, no commentary):
     def cancel_bounty(self, bounty_id: str) -> dict[str, typing.Any]:
         bounty = self._load_bounty(bounty_id)
         if bounty["sponsor"] != gl.message.sender_address.as_hex:
-            raise ValueError("Only the bounty sponsor can cancel it")
+            raise gl.vm.UserError("Only the bounty sponsor can cancel it")
         if bounty["status"] not in ("OPEN", "NEEDS_MORE_EVIDENCE"):
-            raise ValueError("Cannot cancel a bounty that is already resolved")
+            raise gl.vm.UserError("Cannot cancel a bounty that is already resolved")
         bounty["status"] = "CANCELLED"
         self._save_bounty(bounty_id, bounty)
         return bounty

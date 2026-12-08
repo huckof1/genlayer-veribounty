@@ -6,8 +6,9 @@ from pathlib import Path
 
 
 def install_genlayer_mock():
-    """Install a lightweight local mock of the py-genlayer SDK for deterministic unit testing."""
+    """Install a lightweight local mock of the py-genlayer v0.4.0 SDK for deterministic unit testing."""
     mod = types.ModuleType("genlayer")
+    types_mod = types.ModuleType("genlayer.types")
 
     class Address:
         def __init__(self, hex_str: str):
@@ -25,25 +26,33 @@ def install_genlayer_mock():
                 raise ValueError("u256 cannot be negative")
             return super().__new__(cls, int(value))
 
-    class TreeMap(dict):
+    class _TreeMap(dict):
         def __class_getitem__(cls, _item):
             return cls
 
-    class MockWebResponse:
-        def __init__(self, body_str: str):
-            self.body = body_str.encode("utf-8")
+    class _UserError(ValueError):
+        pass
+
+    class _Contract:
+        def __init_subclass__(cls, **kwargs):
+            super().__init_subclass__(**kwargs)
+
+        def __new__(cls, *args, **kwargs):
+            inst = super().__new__(cls)
+            for attr, ann in getattr(cls, "__annotations__", {}).items():
+                if ann is _TreeMap:
+                    setattr(inst, attr, _TreeMap())
+            return inst
 
     class MockGl:
-        class Contract:
-            def __init_subclass__(cls, **kwargs):
-                super().__init_subclass__(**kwargs)
+        class contract:
+            Contract = _Contract
 
-            def __new__(cls, *args, **kwargs):
-                inst = super().__new__(cls)
-                for attr, ann in getattr(cls, "__annotations__", {}).items():
-                    if ann is TreeMap:
-                        setattr(inst, attr, TreeMap())
-                return inst
+        class storage:
+            TreeMap = _TreeMap
+
+        class vm:
+            UserError = _UserError
 
         class public:
             @staticmethod
@@ -65,13 +74,13 @@ def install_genlayer_mock():
 
             class web:
                 @staticmethod
-                def get(url: str):
+                def render(url: str, mode: str = "text") -> str:
                     if url not in MockGl.nondet.web_responses:
                         raise RuntimeError(f"404 Not Found: {url}")
                     val = MockGl.nondet.web_responses[url]
                     if isinstance(val, Exception):
                         raise val
-                    return MockWebResponse(val)
+                    return str(val)
 
             @staticmethod
             def exec_prompt(_prompt: str) -> str:
@@ -86,11 +95,24 @@ def install_genlayer_mock():
             def prompt_non_comparative(input_fn, task, criteria):
                 return f"Summary: {input_fn()}"
 
+    mod.contract = MockGl.contract
+    mod.storage = MockGl.storage
+    mod.vm = MockGl.vm
+    mod.public = MockGl.public
+    mod.message = MockGl.message
+    mod.nondet = MockGl.nondet
+    mod.eq_principle = MockGl.eq_principle
     mod.gl = MockGl
     mod.Address = Address
     mod.u256 = u256
-    mod.TreeMap = TreeMap
+    mod.TreeMap = _TreeMap
+
+    types_mod.Address = Address
+    types_mod.u256 = u256
+    types_mod.__all__ = ["Address", "u256"]
+
     sys.modules["genlayer"] = mod
+    sys.modules["genlayer.types"] = types_mod
     return mod
 
 
